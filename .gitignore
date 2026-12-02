@@ -1,0 +1,44 @@
+# 编译产物与二进制
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+tools/*/target/
+engine-bin/
+
+# 运行时个人数据、配置与日志（绝不上传 GitHub）
+config.json
+stats.json
+learned_model.json
+decisions.jsonl
+decisions.jsonl.*
+wsframes.jsonl
+browser-profile/
+log/
+*.log
+*.pem
+*.key
+*.7z
+*.zip
+*.tmp
+*.scrub
+screenshots/*
+/.claude/
+/.zcode/
+.idea/
+vendor/
+
+# 临时脚本与发布目录
+/*.ps1
+quehun-dev*/
+quehun-release/
+_无用归档/
+从主目录同步代码.bat
+
+# 明确保留模板与公开协议表
+!config.example.json
+!xkeys.json
+!启动.bat

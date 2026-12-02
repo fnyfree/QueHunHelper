@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QueHunHelper 对局分析控制台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Cpath d='M37 5 L14 36 H28 L23 59 L52 24 H32 Z' fill='%23ffd93d'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0a0e17; --bg2:#0d1220;
+  --card:#121a2b; --card2:#0f1626;
+  --border:#1f2a41; --border-soft:rgba(255,255,255,.06);
+  --text:#e6eaf2; --text2:#94a0b8; --text3:#5c6a85;
+  --accent:#6366f1; --accent2:#8b5cf6;
+  --grad:linear-gradient(135deg,#6366f1,#8b5cf6);
+  --success:#10b981; --danger:#f43f5e; --warning:#f59e0b; --info:#38bdf8;
+  --r:16px; --rs:10px;
+  --font:"Inter","HarmonyOS Sans SC","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono","SF Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+::selection{background:rgba(99,102,241,.35)}
+html,body{height:100%}
+body{font-family:var(--font);background:
+  radial-gradient(1200px 600px at 85% -10%,rgba(99,102,241,.10),transparent 60%),
+  radial-gradient(900px 500px at -10% 110%,rgba(139,92,246,.07),transparent 60%),
+  var(--bg);
+  color:var(--text);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--info);text-decoration:none}
+.app{display:flex;min-height:100vh}
+
+/* ── 侧边栏 ── */
+.sidebar{width:232px;flex-shrink:0;display:flex;flex-direction:column;gap:6px;
+  padding:20px 14px;border-right:1px solid var(--border);
+  background:linear-gradient(180deg,rgba(255,255,255,.02),transparent 30%),var(--bg2);
+  position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px}
+.brand-logo{width:38px;height:38px;border-radius:11px;background:var(--grad);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(99,102,241,.35);flex-shrink:0}
+.brand-name{font-weight:700;font-size:16px;letter-spacing:.2px}
+.brand-name b{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.brand-sub{display:block;font-size:11px;color:var(--text3);font-weight:400;margin-top:1px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:12px;
+  color:var(--text2);cursor:pointer;font-weight:500;border:1px solid transparent;
+  transition:background .18s,color .18s;user-select:none;position:relative}
+.nav-item svg{width:18px;height:18px;flex-shrink:0;opacity:.85}
+.nav-item:hover{background:rgba(255,255,255,.045);color:var(--text)}
+.nav-item.active{background:linear-gradient(135deg,rgba(99,102,241,.16),rgba(139,92,246,.10));
+  color:#fff;border-color:rgba(99,102,241,.28)}
+.nav-item.active::before{content:"";position:absolute;left:-14px;top:20%;bottom:20%;width:3px;
+  border-radius:0 3px 3px 0;background:var(--grad)}
+.nav-item .badge{margin-left:auto;font-size:11px;padding:1px 8px;border-radius:99px;
+  background:rgba(255,255,255,.07);color:var(--text2)}
+.sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:12px 8px 2px;
+  border-top:1px solid var(--border)}
+.conn{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2)}
+.pulse-dot{width:9px;height:9px;border-radius:50%;background:var(--success);position:relative;flex-shrink:0}
+.pulse-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+  border:2px solid var(--success);opacity:0;animation:pulse 2s ease-out infinite}
+.pulse-dot.off{background:var(--danger)}
+.pulse-dot.off::after{border-color:var(--danger)}
+@keyframes pulse{0%{transform:scale(.5);opacity:.8}70%{transform:scale(1.4);opacity:0}100%{opacity:0}}
+.ver{font-size:11px;color:var(--text3);font-family:var(--mono)}
+
+/* ── 主区 ── */
+main{flex:1;min-width:0;padding:22px 28px 40px;max-width:1200px;margin:0 auto;width:100%}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+header h2{font-size:21px;font-weight:700;letter-spacing:.2px}
+.header-chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12.5px;
+  background:var(--card);border:1px solid var(--border);color:var(--text2);font-weight:500}
+.chip b{color:var(--text);font-weight:600}
+.banner{display:none;margin-bottom:16px;padding:11px 16px;border-radius:var(--rs);
+  background:rgba(244,63,94,.10);border:1px solid rgba(244,63,94,.35);color:#fda4af;font-size:13.5px}
+.banner.show{display:block}
+
+/* ── 运行状态与告警（v3.30） ── */
+.ops-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.ops-chip{display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:99px;font-size:12.5px;
+  background:var(--card2);border:1px solid var(--border);color:var(--text2);font-weight:500}
+.ops-chip.ok{border-color:rgba(16,185,129,.35);color:#6ee7b7}
+.ops-chip.warn{border-color:rgba(245,158,11,.4);color:#fcd34d}
+.ops-chip.bad{border-color:rgba(244,63,94,.45);color:#fda4af}
+.alert-list{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.alert-item{display:flex;gap:10px;align-items:baseline;padding:8px 12px;border-radius:var(--rs);
+  background:var(--card2);border:1px solid var(--border-soft);font-size:12.5px}
+.alert-item .at{font-family:var(--mono);color:var(--text3);font-size:11.5px;flex-shrink:0}
+.alert-item .ty{flex-shrink:0;font-weight:600;color:#fda4af;min-width:96px}
+.alert-item .mg{color:var(--text2);word-break:break-all}
+.alert-item.recent{border-color:rgba(244,63,94,.4)}
+
+/* ── 统计卡片 ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:16px}
+.stat-card{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 45%),var(--card);
+  border:1px solid var(--border);border-radius:var(--r);padding:16px 18px;
+  transition:transform .18s,border-color .18s,box-shadow .18s;position:relative;overflow:hidden}
+.stat-card:hover{transform:translateY(-2px);border-color:rgba(99,102,241,.4);
+  box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.stat-card .ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  font-size:17px;background:rgba(99,102,241,.14);margin-bottom:12px}
+.stat-card .lb{font-size:12px;color:var(--text2);margin-bottom:4px;font-weight:500}
+.stat-card .v{font-size:24px;font-weight:700;letter-spacing:.3px;font-variant-numeric:tabular-nums}
+.stat-card .v.pos{color:var(--success)}
+.stat-card .v.neg{color:var(--danger)}
+.stat-card .sub{font-size:11.5px;color:var(--text3);margin-top:5px}
+
+/* ── 面板 ── */
+.panel{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:18px 20px;margin-bottom:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.panel h3{font-size:14.5px;font-weight:650;display:flex;align-items:center;gap:8px}
+.panel h3 .dot{width:7px;height:7px;border-radius:50%;background:var(--grad)}
+.muted{font-size:12px;color:var(--text3)}
+.panel-desc{font-size:12.5px;color:var(--text3);margin:-8px 0 14px}
+
+/* 图表 */
+.chart-box{height:170px;position:relative}
+.chart-box svg{width:100%;height:100%;display:block}
+.chart-empty{height:170px;display:flex;align-items:center;justify-content:center;
+  color:var(--text3);font-size:13px;border:1px dashed var(--border);border-radius:var(--rs)}
+.chart-meta{display:flex;justify-content:space-between;margin-top:10px;font-size:11.5px;color:var(--text3);font-family:var(--mono)}
+
+/* 控制行 */
+.control-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:6px 0}
+.control-row .desc{font-size:12.5px;color:var(--text3)}
+
+/* ── 开关 ── */
+.switch{position:relative;display:inline-block;width:46px;height:26px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0}
+.track{position:absolute;inset:0;background:#1c2537;border:1px solid var(--border);border-radius:99px;
+  cursor:pointer;transition:.25s}
+.switch .thumb{position:absolute;top:3px;left:3px;width:18px;height:18px;background:#8b93a7;border-radius:50%;transition:.25s}
+.switch input:checked + .track{background:var(--grad);border-color:transparent;
+  box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+.switch input:checked + .track .thumb{transform:translateX(20px);background:#fff}
+
+/* ── 表单 ── */
+.form-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--border-soft);flex-wrap:wrap}
+.form-row:last-of-type{border-bottom:none}
+.form-row label.fl{width:190px;flex-shrink:0;font-size:13.5px;color:var(--text2);font-weight:500}
+.form-row .hint{font-size:11.5px;color:var(--text3);width:100%;padding-left:204px}
+@media(max-width:760px){.form-row label.fl{width:100%}.form-row .hint{padding-left:0}}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:140px;height:6px;border-radius:3px;
+  background:linear-gradient(90deg,var(--accent) var(--fill,50%),#1e293b var(--fill,50%));outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:#fff;border:3px solid var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.4);transition:transform .15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+input[type=number],input[type=text]{background:#0d1424;border:1px solid var(--border);color:var(--text);
+  padding:8px 12px;border-radius:var(--rs);font-family:var(--mono);font-size:13.5px;width:110px;
+  transition:border-color .18s,box-shadow .18s;outline:none}
+input[type=number]:focus,input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+.val-chip{min-width:52px;text-align:center;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:650;
+  font-family:var(--mono);background:rgba(99,102,241,.13);color:#a5b4fc}
+
+/* ── 按钮 ── */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:var(--rs);
+  font-family:var(--font);font-size:13.5px;font-weight:600;cursor:pointer;border:1px solid transparent;
+  transition:transform .15s,box-shadow .18s,background .18s,border-color .18s;user-select:none}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:0 6px 18px rgba(99,102,241,.35)}
+.btn-primary:hover{box-shadow:0 8px 24px rgba(99,102,241,.5)}
+.btn-ghost{background:transparent;border-color:var(--border);color:var(--text2)}
+.btn-ghost:hover{border-color:var(--accent);color:var(--text)}
+.btn-sm{padding:6px 13px;font-size:12.5px;border-radius:8px}
+
+/* ── 表格 ── */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--rs)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+th{background:var(--card2);color:var(--text3);padding:10px 14px;text-align:left;font-weight:600;
+  font-size:11px;text-transform:uppercase;letter-spacing:.8px;white-space:nowrap}
+td{padding:10px 14px;border-top:1px solid var(--border-soft);color:var(--text2);vertical-align:middle}
+tbody tr{transition:background .15s}
+tbody tr:hover td{background:rgba(99,102,241,.05);color:var(--text)}
+td.t-time{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.tag.disconnect{background:rgba(56,189,248,.13);color:#7dd3fc}
+.tag.ban{background:rgba(244,63,94,.13);color:#fda4af}
+.tag.error{background:rgba(245,158,11,.13);color:#fcd34d}
+.tag.match_confirm{background:rgba(16,185,129,.13);color:#6ee7b7}
+.tag.login_expired{background:rgba(249,115,22,.13);color:#fdba74}
+.tag.maintenance{background:rgba(168,85,247,.13);color:#d8b4fe}
+.tag.unknown{background:rgba(148,163,184,.13);color:#b6c2d6}
+.tag.ok{background:rgba(16,185,129,.13);color:#6ee7b7}
+.tag.high{background:rgba(16,185,129,.13);color:#6ee7b7}
+.tag.medium{background:rgba(245,158,11,.13);color:#fcd34d}
+.tag.low{background:rgba(244,63,94,.13);color:#fda4af}
+select.log-sel{background:#0d1424;border:1px solid var(--border);color:var(--text);
+  padding:6px 10px;border-radius:8px;font-family:var(--font);font-size:12.5px;outline:none;cursor:pointer}
+.empty-state{padding:40px 20px;text-align:center;color:var(--text3);font-size:13px;
+  border:1px dashed var(--border);border-radius:var(--rs)}
+
+/* ── 日志 ── */
+.log-box{background:#070b13;border:1px solid var(--border);border-radius:var(--rs);
+  height:430px;overflow-y:auto;padding:14px 16px;font-family:var(--mono);font-size:12px;line-height:1.75}
+.log-box p{white-space:pre-wrap;word-break:break-all;color:#9fb0cc;border-left:2px solid transparent;padding-left:10px}
+.log-box p.hl{color:#e6eaf2;background:rgba(99,102,241,.06);border-left-color:var(--accent)}
+.log-box p.err{color:#fda4af}
+.search{width:200px;font-size:12.5px}
+
+/* ── 灯箱 ── */
+.lightbox{display:none;position:fixed;inset:0;z-index:100;background:rgba(5,8,15,.88);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:30px}
+.lightbox.show{display:flex}
+.lightbox img{max-width:92%;max-height:78vh;border-radius:12px;border:1px solid rgba(255,255,255,.15);
+  box-shadow:0 24px 80px rgba(0,0,0,.6)}
+.lightbox figcaption{color:var(--text2);font-size:13px;text-align:center;max-width:80%}
+.lb-close{position:absolute;top:18px;right:22px;width:38px;height:38px;border-radius:50%;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#fff;font-size:16px;
+  cursor:pointer;transition:background .18s}
+.lb-close:hover{background:rgba(255,255,255,.18)}
+
+/* ── Toast ── */
+#toast-wrap{position:fixed;right:20px;bottom:20px;z-index:200;display:flex;flex-direction:column;gap:8px}
+.toast{display:flex;align-items:center;gap:9px;padding:11px 16px;border-radius:12px;font-size:13.5px;
+  font-weight:500;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);
+  animation:slideIn .28s cubic-bezier(.21,1.02,.73,1);max-width:340px}
+.toast.out{animation:slideOut .3s forwards}
+.toast.success{background:linear-gradient(135deg,#059669,#10b981)}
+.toast.error{background:linear-gradient(135deg,#e11d48,#f43f5e)}
+.toast.info{background:linear-gradient(135deg,#4f46e5,#6366f1)}
+@keyframes slideIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+@keyframes slideOut{to{transform:translateY(8px);opacity:0}}
+
+/* ── 标签页 ── */
+.tab{display:none;animation:fadeIn .25s ease}
+.tab.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* ── 响应式 ── */
+@media(max-width:860px){
+  .app{flex-direction:column}
+  .sidebar{width:100%;height:auto;position:static;flex-direction:row;align-items:center;
+    padding:10px 14px;gap:4px;overflow-x:auto}
+  .brand{padding:0 10px 0 0}
+  .brand-sub{display:none}
+  .sidebar nav{display:flex;gap:4px}
+  .nav-item{padding:8px 12px;white-space:nowrap}
+  .nav-item.active::before{display:none}
+  .sidebar-foot{margin:0 0 0 auto;border:none;padding:0;flex-direction:row;align-items:center}
+  .ver{display:none}
+  main{padding:16px 14px 30px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg width="20" height="20" viewBox="0 0 64 64"><path d="M37 5 L14 36 H28 L23 59 L52 24 H32 Z" fill="#ffd93d"/></svg>
+      </div>
+      <div class="brand-name">QueHun<b>Helper</b><span class="brand-sub">雀魂 Riichi Mahjong 多引擎分析助手</span></div>
+    </div>
+    <nav>
+      <div class="nav-item active" data-tab="dashboard" onclick="setTab('dashboard')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        仪表盘
+      </div>
+      <div class="nav-item" data-tab="config" onclick="setTab('config')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.4" fill="var(--bg2)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.4" fill="var(--bg2)"/></svg>
+        配置
+      </div>
+      <div class="nav-item" data-tab="browser" onclick="setTab('browser')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+        内置浏览器
+      </div>
+      <div class="nav-item" data-tab="decisions" onclick="setTab('decisions')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 1 6 6c0 2.5-1.5 4-2.5 5.5-.6.9-1.5 2-1.5 3.5h-4c0-1.5-.9-2.6-1.5-3.5C7.5 13 6 11.5 6 9a6 6 0 0 1 6-6z"/><line x1="10" y1="21" x2="14" y2="21"/></svg>
+        指导建议日志
+        <span class="badge" id="dec-badge">0</span>
+      </div>
+      <div class="nav-item" data-tab="meldstats" onclick="setTab('meldstats')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a6 6 0 0 0 12 0V3"/><path d="M12 15v3"/><path d="M8 21h8"/></svg>
+        鸣牌分析
+      </div>
+      <div class="nav-item" data-tab="engines" onclick="setTab('engines')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 7.7l5.4-.8z"/></svg>
+        引擎委员会
+      </div>
+      <div class="nav-item" data-tab="logs" onclick="setTab('logs')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9.5l3 3-3 3"/><line x1="13.5" y1="15.5" x2="17" y2="15.5"/></svg>
+        日志
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="conn"><span class="pulse-dot" id="conn-dot"></span><span id="conn-text">连接中…</span></div>
+      <div class="ver" id="app-ver">mahjong-helper</div>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <main>
+    <header>
+      <h2 id="page-title">仪表盘</h2>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="header-chips" id="header-chips"></div>
+        <a class="btn btn-ghost btn-sm" href="https://game.maj-soul.com/1/" target="_blank" rel="noopener">🀄 打开雀魂</a>
+      </div>
+    </header>
+
+    <!-- 仪表盘 -->
+    <section id="tab-dashboard" class="tab active">
+      <div class="stat-grid">
+        <div class="stat-card"><div class="ic">💰</div><div class="lb">金币变化</div><div class="v" id="st-gold">—</div><div class="sub" id="st-gold-sub">场均 —</div></div>
+        <div class="stat-card"><div class="ic">🎯</div><div class="lb">点数差</div><div class="v" id="st-score">—</div><div class="sub" id="st-score-sub">场均 —</div></div>
+        <div class="stat-card"><div class="ic">⭐</div><div class="lb">段位分变化</div><div class="v" id="st-grading">—</div><div class="sub" id="st-grading-sub">小计 +0</div></div>
+        <div class="stat-card"><div class="ic">📊</div><div class="lb">顺位分布</div><div class="v" id="st-ranks" style="font-size:17px">—</div><div class="sub" id="st-ranks-sub">均顺 —</div></div>
+        <div class="stat-card"><div class="ic">💝</div><div class="lb">好感值</div><div class="v" id="st-friend">—</div><div class="sub" id="st-friend-sub">场均 —</div></div>
+        <div class="stat-card"><div class="ic">🎮</div><div class="lb">对局数</div><div class="v" id="st-games">—</div><div class="sub" id="st-games-sub">— 小局</div></div>
+        <div class="stat-card"><div class="ic">🏆</div><div class="lb">和牌率</div><div class="v" id="st-winrate">—</div><div class="sub" id="st-winrate-sub">和牌 —/—</div></div>
+        <div class="stat-card"><div class="ic">🥇</div><div class="lb">场胜率</div><div class="v" id="st-gamewin">—</div><div class="sub" id="st-gamewin-sub">胜 —/— 场</div></div>
+        <div class="stat-card"><div class="ic">⏱️</div><div class="lb">运行时间</div><div class="v" id="st-runtime" style="font-size:20px">—</div><div class="sub" id="st-runtime-sub">—</div></div>
+        <div class="stat-card"><div class="ic">📡</div><div class="lb">最近活动</div><div class="v" id="st-last" style="font-size:17px">—</div><div class="sub">等待对局数据</div></div>
+      </div>
+
+      <!-- 实时牌面指导与数据管理 -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>实时牌面指导与数据管理</h3>
+        </div>
+        <div id="live-hud-box" style="background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);padding:12px 14px;margin-bottom:12px">
+          <div style="font-weight:600;color:var(--text)" id="live-hud-title">等待进入对局</div>
+          <div class="muted" style="margin-top:3px" id="live-hud-sub">进入对局后将在此镜像当前手牌、向听数与何切理由</div>
+          <div style="font-family:var(--mono);font-size:12px;color:#7dd3fc;margin-top:6px;display:none" id="live-hud-hand"></div>
+        </div>
+        <div class="control-row" style="gap:10px">
+          <span class="ops-chip ok">💡 实时指导运行中</span>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" onclick="clearHistory('subtotal',this)">🧹 清零小计</button>
+            <button class="btn btn-ghost btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,.35)" onclick="clearHistory('stats',this)">🗑️ 清空战绩</button>
+            <button class="btn btn-ghost btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,.45)" onclick="clearHistory('all',this)">🗑️ 清空全部历史</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 场次结算与小局得失账本 -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>场次结算与小局账本</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select id="adm-ledger-tab" class="log-sel" onchange="renderAdminLedger()">
+              <option value="matches">🏆 场次结算</option>
+              <option value="rounds">🀄 小局得失</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="loadLedger()">↻ 刷新</button>
+            <button class="btn btn-ghost btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,.35)" onclick="clearHistory('stats',this)">🗑️ 清空战绩记录</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" style="max-height:240px;overflow-y:auto">
+          <table>
+            <thead id="adm-ledger-head"><tr><th>时间</th><th>房间</th><th>名次</th><th>终局素点</th><th>段位分</th><th>铜币</th></tr></thead>
+            <tbody id="adm-ledger-tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="adm-ledger-empty" style="padding:20px;display:none">暂无结算记录</div>
+      </div>
+
+      <!-- 运行状态与告警（v3.30） -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>运行状态与告警</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="muted" id="ops-lastact">—</span>
+            <button class="btn btn-ghost btn-sm" onclick="clearHistory('alerts',this)">🧹 清空告警</button>
+          </div>
+        </div>
+        <div class="ops-strip">
+          <span class="ops-chip ok" id="ops-guidance">💡 指导引擎就绪</span>
+          <span class="ops-chip" id="ops-match">对局 —</span>
+          <span class="ops-chip" id="ops-alerts">告警 —</span>
+        </div>
+        <div class="muted" id="ops-next" style="margin:-4px 0 10px"></div>
+        <div class="alert-list" id="alert-list"><div class="chart-empty" style="height:56px">暂无告警记录</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>点数差趋势</h3>
+          <span class="muted" id="chart-sum"></span>
+        </div>
+        <div class="chart-box" id="chart-box"><div class="chart-empty">暂无对局数据 — 启动一局后此处将显示点数差趋势</div></div>
+        <div class="chart-meta"><span id="chart-t0"></span><span id="chart-t1"></span></div>
+      </div>
+    </section>
+
+    <!-- 内置浏览器 -->
+    <section id="tab-browser" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>内置浏览器（反检测模式）</h3>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-primary btn-sm" id="btn-launch" onclick="launchBrowser()">🚀 启动</button>
+            <button class="btn btn-ghost btn-sm" id="btn-stop" onclick="stopBrowser()">⏹ 停止</button>
+          </div>
+        </div>
+        <p class="panel-desc">由本程序直接拉起真实 Chrome：不带自动化标记、隐藏 webdriver 特征、跳过游戏反调试断点；
+        对局数据通过 CDP 协议层捕获（页面无感知、无 localhost 请求）。登录状态保存在独立配置目录中。</p>
+        <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+          <div class="stat-card"><div class="lb">运行状态</div><div class="v" id="br-running" style="font-size:17px">—</div><div class="sub" id="br-uptime"></div></div>
+          <div class="stat-card"><div class="lb">捕获帧（收/发）</div><div class="v" id="br-frames" style="font-size:17px">—</div><div class="sub" id="br-lastframe"></div></div>
+          <div class="stat-card"><div class="lb">解密帧 / 建议数</div><div class="v" id="br-dec" style="font-size:17px">—</div><div class="sub" id="br-lastact"></div></div>
+          <div class="stat-card"><div class="lb">浏览器</div><div class="v" id="br-chrome" style="font-size:14px">—</div><div class="sub" id="br-profile"></div></div>
+        </div>
+        <div class="empty-state" id="br-error" style="display:none;margin-top:12px"></div>
+        <div class="panel-desc" style="margin-top:12px">
+          使用步骤：① 点击「启动」打开雀魂 → ② 首次登录一次（之后免登录）→ ③ 进入任意对局 →
+          ④ 悬浮窗与管理页实时展示牌效、鸣牌与防守建议。建议明细见「指导建议日志」标签。
+        </div>
+      </div>
+    </section>
+
+    <!-- 指导建议日志 -->
+    <section id="tab-decisions" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>指导建议日志</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="muted" id="dec-count"></span>
+            <button class="btn btn-ghost btn-sm" onclick="loadDecisions()">↻ 刷新</button>
+            <button class="btn btn-ghost btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,.35)" onclick="clearHistory('decisions',this)">🗑️ 清空建议记录</button>
+          </div>
+        </div>
+        <p class="panel-desc">记录每手牌的多引擎委员会推荐动作与决策依据，便于复盘分析。</p>
+        <div class="ops-strip" id="dec-summary-strip" style="margin-bottom:12px">
+          <span class="ops-chip" id="dec-sum-session">本次建议: —</span>
+          <span class="ops-chip ok" id="dec-sum-ack">模式: 💡 实时分析指导</span>
+          <span class="ops-chip" id="dec-sum-disk">历史累计(decisions.jsonl): —</span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>局</th><th>建议动作</th><th>牌</th><th>决策依据 / 委员会</th><th>模式状态</th><th>操作码</th></tr></thead>
+            <tbody id="dec-tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="dec-empty" style="display:none">暂无指导建议记录 — 进入对局后此处将显示每手牌的推荐分析</div>
+      </div>
+    </section>
+
+    <!-- 鸣牌分析（v3.38） -->
+    <section id="tab-meldstats" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>鸣牌分析</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="muted" id="meld-window"></span>
+            <button class="btn btn-ghost btn-sm" onclick="loadMeldStats()">↻ 刷新</button>
+            <button class="btn btn-ghost btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,.35)" onclick="clearHistory('decisions',this)">🗑️ 清空决策历史</button>
+          </div>
+        </div>
+        <p class="panel-desc">decisions.jsonl 全量聚合：鸣牌接受率与 pass 拒绝原因分布（server/protocol 双源已去重）。用于拍板是否放宽鸣牌守卫——建议攒满一周数据（v3.34 起）再看。</p>
+        <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))" id="meld-cards"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>pass 拒绝原因</th><th>次数</th><th>占比</th></tr></thead>
+            <tbody id="meld-tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="meld-empty" style="display:none">暂无数据 — decisions.jsonl 尚未积累</div>
+      </div>
+    </section>
+
+    <!-- 引擎委员会 -->
+    <section id="tab-engines" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>多引擎并行牌效委员会</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-ghost btn-sm" onclick="loadEngines()">↻ 刷新</button>
+          </div>
+        </div>
+        <p class="panel-desc">多个牌效引擎并行计算，加权融合各引擎候选后选出最快胡牌的切牌（近优等价类内随机，保留拟人随机性）。默认关闭；开启后立即生效，关闭则回退启发式主线。</p>
+        <div class="form-row">
+          <label class="fl">启用委员会</label>
+          <label class="switch"><input type="checkbox" id="cfg-engines" onchange="toggleEngines(this)"><span class="track"><span class="thumb"></span></span></label>
+          <div class="hint">权重与超时参数在 config.json 的 engines 段配置（默认 search 2.0 / learner 1.2 / heuristic 1.0 / greedy 0.5，可选 mjai_bin 接入 Mortal 等外部 AI）</div>
+        </div>
+        <div class="chart-meta"><span id="eng-fused"></span><span id="eng-total"></span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>引擎</th><th>权重</th><th>存活</th><th>最近延迟</th><th>累计服务</th><th>最近错误</th></tr></thead>
+            <tbody id="eng-tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="eng-empty" style="display:none">委员会尚未初始化 — 请在上方开关开启（或到 config.json 设置 engines.enabled=true）</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>自学习系统（TD 策略梯度 + 委员会动态权重）</h3>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" onclick="trainSelfLearnLogs()">⚡ 从历史日志学习</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetSelfLearn(this)">↺ 重置先验</button>
+          </div>
+        </div>
+        <p class="panel-desc">基于专家先验锚点的在线/离线双闭环学习：每小局结束后自动归因奖惩（对放铳手施加集中梯度惩罚），并在安全边界内动态微调 16 维战术特征权重与各引擎投票倍率，结果自动保存至 learned_model.json。</p>
+        <div class="form-row">
+          <label class="fl">启用自学习</label>
+          <label class="switch"><input type="checkbox" id="cfg-self-learn" onchange="toggleSelfLearn(this)"><span class="track"><span class="thumb"></span></span></label>
+          <div class="hint" id="learn-meta-hint">自动累积每局实战样本并在启动时增量吸收 log/gamedata-*.log</div>
+        </div>
+        <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px" id="learn-cards"></div>
+        <div class="ops-strip" id="learn-mult-strip" style="margin-bottom:12px"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>战术特征</th><th>专家先验 w₀</th><th>学习偏移 Δw</th><th>当前生效权重</th><th>安全边界</th></tr></thead>
+            <tbody id="learn-feat-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 配置 -->
+    <section id="tab-config" class="tab">
+      <div class="panel">
+        <div class="panel-head"><h3><span class="dot"></span>运行时配置</h3></div>
+        <p class="panel-desc">立即生效于当前服务进程；多引擎权重、Webhook 告警与端口令牌可在程序目录的 config.json 中编辑。</p>
+        <div class="form-row">
+          <label class="fl">调试日志</label>
+          <label class="switch"><input type="checkbox" id="cfg-debug"><span class="track"><span class="thumb"></span></span></label>
+          <div class="hint">在服务端终端与控制台日志中输出详细协议帧与分析诊断信息</div>
+        </div>
+        <div class="form-row">
+          <label class="fl">启用多引擎委员会</label>
+          <label class="switch"><input type="checkbox" id="cfg-engines-tab"><span class="track"><span class="thumb"></span></span></label>
+          <div class="hint">并行调用 heuristic / search / learner / greedy（及可选 mjai）引擎做加权融合决策，关闭则仅使用启发式主线</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="saveConfig()">✓ 保存配置</button>
+    </section>
+
+    <!-- 日志 -->
+    <section id="tab-logs" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h3><span class="dot"></span>运行日志</h3>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <select id="log-type" class="log-sel" onchange="loadLogs()">
+              <option value="game">对局帧日志 (gamedata)</option>
+              <option value="console">控制台日志 (console)</option>
+            </select>
+            <input type="text" class="search" id="log-filter" placeholder="🔍 过滤关键字…" oninput="renderLogs()">
+            <label class="switch" title="自动刷新"><input type="checkbox" id="log-auto" checked><span class="track"><span class="thumb"></span></span></label>
+            <span class="muted">自动刷新 5s</span>
+            <button class="btn btn-ghost btn-sm" onclick="loadLogs()">↻ 刷新</button>
+          </div>
+        </div>
+        <div class="log-box" id="log-container"></div>
+        <div class="chart-meta"><span id="log-file"></span><span id="log-lines"></span></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast-wrap"></div>
+
+<script>
+'use strict';
+var BASE = location.origin;
+var ADMIN_TOKEN = (function(){
+  try { return new URLSearchParams(location.search).get('token') || ''; } catch(e){ return ''; }
+})();
+var state = { tab:'dashboard', stats:null, history:[], logLines:[], logFile:'', conn:false };
+
+/* ═══ 通用 ═══ */
+function $(id){ return document.getElementById(id); }
+function escHtml(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function fmtSigned(n){
+  n = n||0;
+  return (n>=0?'+':'') + n;
+}
+function fmtDur(ms){
+  var s = Math.floor(ms/1000);
+  var d = Math.floor(s/86400); s -= d*86400;
+  var h = Math.floor(s/3600); s -= h*3600;
+  var m = Math.floor(s/60);
+  if (d>0) return d+'天'+h+'时';
+  if (h>0) return h+'时'+m+'分';
+  return m+'分';
+}
+function relTime(iso){
+  if (!iso || iso.indexOf('0001-')===0) return '';
+  var t = new Date(iso).getTime();
+  if (isNaN(t)) return '';
+  var diff = Date.now()-t;
+  if (diff<0) return '';
+  if (diff<60000) return '刚刚';
+  if (diff<3600000) return Math.floor(diff/60000)+' 分钟前';
+  if (diff<86400000) return Math.floor(diff/3600000)+' 小时前';
+  return Math.floor(diff/86400000)+' 天前';
+}
+function toast(msg, type){
+  var w = $('toast-wrap');
+  var t = document.createElement('div');
+  t.className = 'toast '+(type||'info');
+  t.textContent = msg;
+  w.appendChild(t);
+  setTimeout(function(){ t.classList.add('out'); setTimeout(function(){ t.remove(); },320); },2600);
+}
+function api(path, opts){
+  opts = Object.assign({}, opts || {});
+  var headers = Object.assign({}, opts.headers || {});
+  if (ADMIN_TOKEN) headers['X-Admin-Token'] = ADMIN_TOKEN;
+  opts.headers = headers;
+  return fetch(BASE+path, opts).then(function(r){
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  });
+}
+
+/* ═══ 标签页 ═══ */
+var TAB_TITLES = { dashboard:'仪表盘', config:'配置', logs:'日志', browser:'内置浏览器', decisions:'指导建议日志', meldstats:'鸣牌分析', engines:'引擎委员会' };
+function setTab(name){
+  state.tab = name;
+  document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+  document.querySelectorAll('.nav-item').forEach(function(b){ b.classList.remove('active'); });
+  var sec = $('tab-'+name); if (sec) sec.classList.add('active');
+  var nav = document.querySelector('.nav-item[data-tab="'+name+'"]'); if (nav) nav.classList.add('active');
+  $('page-title').textContent = TAB_TITLES[name]||name;
+  try{ history.replaceState(null,'','#'+name); }catch(e){}
+  if (name==='logs') loadLogs();
+  if (name==='decisions') loadDecisions();
+  if (name==='meldstats') loadMeldStats();
+  if (name==='browser') loadBrowserStatus();
+  if (name==='engines') loadEngines();
+}
+window.addEventListener('hashchange', function(){
+  var h = location.hash.replace('#','');
+  if (TAB_TITLES[h] && h!==state.tab) setTab(h);
+});
+
+/* ═══ 统计 ═══ */
+function loadStats(){
+  var h1 = api('/stats'), h2 = api('/admin/history');
+  h1.then(function(s){
+    state.stats = s;
+    if (!state.conn){ state.conn = true; onConn(true); }
+    renderStats(s);
+  }).catch(function(){
+    if (state.conn){ state.conn = false; onConn(false); }
+  });
+  h2.then(function(hist){
+    state.history = hist||[];
+    renderChart(state.history);
+  }).catch(function(){});
+}
+function onConn(ok){
+  $('conn-dot').className = 'pulse-dot'+(ok?'':' off');
+  $('conn-text').textContent = ok?'服务运行中':'未连接 — 检查服务是否启动';
+}
+function renderStats(s){
+  var gold = s.gold_delta||0;
+  var gv = $('st-gold');
+  gv.textContent = fmtSigned(gold);
+  gv.className = 'v '+(gold>0?'pos':gold<0?'neg':'');
+  $('st-gold-sub').textContent = '场均 '+fmtSigned(s.gold_per_game||0);
+
+  // v3.33：点数差（AI 房金币恒 0，这才是真实水平指标——P3 段位场门槛之一）
+  var score = s.score_delta||0;
+  var sv = $('st-score');
+  sv.textContent = fmtSigned(score);
+  sv.className = 'v '+(score>0?'pos':score<0?'neg':'');
+  var games = s.games_played||0;
+  $('st-score-sub').textContent = games>0 ? '场均 '+fmtSigned(Math.round(score/games)) : '场均 —';
+
+  var grd = s.grading_delta||0;
+  if ($('st-grading')){
+    var grdv = $('st-grading');
+    grdv.textContent = fmtSigned(grd);
+    grdv.className = 'v '+(grd>0?'pos':grd<0?'neg':'');
+  }
+
+  $('st-friend').textContent = s.friendship_gained||0;
+  $('st-friend-sub').textContent = '场均 '+(s.friend_per_game||0).toFixed(1);
+
+  $('st-games').textContent = games;
+  $('st-games-sub').textContent = (s.rounds_played||0)+' 小局';
+
+  $('st-winrate').textContent = (s.win_rate||0).toFixed(1)+'%';
+  $('st-winrate-sub').textContent = '和牌 '+(s.rounds_won||0)+'/'+(s.rounds_played||0);
+
+  // v3.33：场胜率（games_won 口径=终局自家分数并列最高）
+  var gw = s.games_won||0;
+  var gwr = games>0 ? (gw/games*100) : 0;
+  var gwv = $('st-gamewin');
+  gwv.textContent = games>0 ? gwr.toFixed(1)+'%' : '—';
+  gwv.className = 'v '+(gwr>=25?'pos':gwr>0?'neg':'');
+  $('st-gamewin-sub').textContent = '胜 '+gw+'/'+games+' 场';
+
+  var start = new Date(s.start_time).getTime();
+  if (!isNaN(start)){
+    $('st-runtime').textContent = fmtDur(Date.now()-start);
+    var d = new Date(start);
+    $('st-runtime-sub').textContent = '自 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' 启动';
+  }
+  var rel = relTime(s.last_update_time);
+  $('st-last').textContent = rel||'—';
+
+  $('header-chips').innerHTML =
+    '<span class="chip">💰 <b style="color:'+(gold>=0?'var(--success)':'var(--danger)')+'">'+fmtSigned(gold)+'</b></span>'+
+    '<span class="chip">🎮 <b>'+(s.games_played||0)+'</b> 局</span>'+
+    '<span class="chip">⏱ <b>'+fmtDur(isNaN(start)?0:Date.now()-start)+'</b></span>';
+  document.title = (s.games_played>0 ? fmtSigned(gold)+' · ' : '') + 'Quehun 纯指导助手控制台';
+}
+function renderChart(hist){
+  var box = $('chart-box');
+  // v3.33：主曲线改画点数差（人机房金币恒 0，金币趋势永远是一条平线；
+  // 点数差是 P3 段位场门槛「score_delta 不长期为负」的观测指标）
+  var pts = (hist||[]).map(function(s){
+    return { t:new Date(s.time).getTime(), v:s.score_delta||0 };
+  });
+  var meaningful = pts.length>=2 && pts.some(function(p){ return p.v!==0; });
+  if (!meaningful){
+    box.innerHTML = '<div class="chart-empty">暂无对局数据 — 启动一局后此处将显示点数差趋势</div>';
+    $('chart-sum').textContent = '';
+    $('chart-t0').textContent = '';
+    $('chart-t1').textContent = '';
+    return;
+  }
+  var W=640, H=160, P=10;
+  var vs = pts.map(function(p){ return p.v; });
+  var min = Math.min.apply(null,vs), max = Math.max.apply(null,vs);
+  if (max===min){ if (max===0){max=1;min=-1;} else if (max>0){ min=0; } else { max=0; } }
+  var padv = (max-min)*0.08; max+=padv; if (min!==0) min-=padv;
+  function X(i){ return P+(W-2*P)*(i/(pts.length-1)); }
+  function Y(v){ return H-P-(H-2*P)*((v-min)/(max-min)); }
+  var dLine='';
+  for (var i=0;i<pts.length;i++) dLine += (i===0?'M':'L')+X(i).toFixed(1)+','+Y(pts[i].v).toFixed(1)+' ';
+  var dArea = dLine+'L'+X(pts.length-1).toFixed(1)+','+(H-P)+' L'+X(0).toFixed(1)+','+(H-P)+' Z';
+  var lastV = pts[pts.length-1].v;
+  var stroke = lastV>=0 ? '#10b981' : '#f43f5e';
+  var grid='';
+  for (var g=1; g<=3; g++){
+    var gy = (P+(H-2*P)*g/4).toFixed(1);
+    grid += '<line x1="'+P+'" y1="'+gy+'" x2="'+(W-P)+'" y2="'+gy+'" stroke="rgba(255,255,255,.05)" stroke-width="1"/>';
+  }
+  var zero='';
+  if (min<0 && max>0){
+    zero = '<line x1="'+P+'" y1="'+Y(0).toFixed(1)+'" x2="'+(W-P)+'" y2="'+Y(0).toFixed(1)+
+      '" stroke="rgba(255,255,255,.18)" stroke-width="1" stroke-dasharray="4 4"/>';
+  }
+  box.innerHTML =
+    '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
+    '<defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1">'+
+    '<stop offset="0%" stop-color="'+stroke+'" stop-opacity=".25"/>'+
+    '<stop offset="100%" stop-color="'+stroke+'" stop-opacity="0"/></linearGradient></defs>'+
+    grid+zero+
+    '<path d="'+dArea+'" fill="url(#gA)"/>'+
+    '<path d="'+dLine+'" fill="none" stroke="'+stroke+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+    '<circle cx="'+X(pts.length-1).toFixed(1)+'" cy="'+Y(lastV).toFixed(1)+'" r="4" fill="'+stroke+'" stroke="#0a0e17" stroke-width="2"/>'+
+    '</svg>';
+  var fmin=new Date(Math.min.apply(null,pts.map(function(p){return p.t;})));
+  var fmax=new Date(Math.max.apply(null,pts.map(function(p){return p.t;})));
+  function hhmm(d){ return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+  $('chart-t0').textContent = hhmm(fmin);
+  $('chart-t1').textContent = hhmm(fmax);
+  $('chart-sum').innerHTML = '累计 <b style="color:'+(lastV>=0?'var(--success)':'var(--danger)')+'">'+fmtSigned(lastV)+'</b> · '+pts.length+' 个记录点';
+}
+
+/* ═══ 配置 ═══ */
+async function loadConfig(){
+  try{
+    var c = await api('/admin/config');
+    if (c.version && $('app-ver')) $('app-ver').textContent = c.version + ' · mahjong-helper';
+    if ($('cfg-debug')) $('cfg-debug').checked = !!c.debug_log;
+    if ($('cfg-engines')) $('cfg-engines').checked = !!c.engines_enabled;
+    if ($('cfg-engines-tab')) $('cfg-engines-tab').checked = !!c.engines_enabled;
+  }catch(e){}
+}
+async function saveConfig(){
+  var body = {
+    debug_log:       !!$('cfg-debug').checked,
+    engines_enabled: !!$('cfg-engines-tab').checked
+  };
+  try{
+    await api('/admin/config',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    if ($('cfg-engines')) $('cfg-engines').checked = body.engines_enabled;
+    toast('配置已保存并立即生效','success');
+  }catch(e){ toast('保存失败：'+e.message,'error'); }
+}
+
+/* ═══ 内置浏览器 ═══ */
+async function loadBrowserStatus(){
+  try{
+    var s = await api('/browser/status');
+    var run = $('br-running');
+    run.textContent = s.running ? '● 运行中' : '○ 已停止';
+    run.className = 'v ' + (s.running ? 'pos' : '');
+    $('br-uptime').textContent = s.uptime ? '已运行 '+s.uptime : '';
+    $('br-frames').textContent = (s.frames_recv||0) + ' / ' + (s.frames_sent||0);
+    $('br-lastframe').textContent = s.last_frame ? '最近帧 '+s.last_frame : '等待对局数据';
+    $('br-dec').textContent = (s.frames_decrypted||0) + ' / ' + (s.decisions||0);
+    var actText = s.last_action ? '最近建议 '+String(s.last_action).slice(0,42) : '尚无建议';
+    $('br-lastact').textContent = actText;
+    var cp = (s.chrome_path||'').split('\\').pop() || '—';
+    $('br-chrome').textContent = cp;
+    $('br-profile').textContent = '配置目录: ' + (s.profile_dir||'');
+    var err = $('br-error');
+    if (s.last_error){ err.textContent = '⚠️ ' + s.last_error; err.style.display = 'block'; }
+    else err.style.display = 'none';
+  }catch(e){}
+}
+async function launchBrowser(){
+  try{
+    var d = await api('/browser/launch',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if (d.status==='ok'){ toast('内置浏览器启动中，即将打开雀魂','success'); setTimeout(loadBrowserStatus, 1500); }
+    else toast(d.error||'启动失败','error');
+  }catch(e){ toast('启动失败：'+e.message,'error'); }
+}
+async function stopBrowser(){
+  try{
+    await api('/browser/stop',{method:'POST'});
+    toast('已停止内置浏览器（后台服务继续运行）','info');
+    setTimeout(loadBrowserStatus, 800);
+  }catch(e){ toast('停止失败：'+e.message,'error'); }
+}
+
+/* ═══ 决策日志 ═══ */
+var ACTION_TAGS = {
+  discard:'<span class="tag unknown">切牌</span>',
+  riichi:'<span class="tag disconnect">立直</span>',
+  tsumo:'<span class="tag high">自摸</span>',
+  ron:'<span class="tag high">荣和</span>',
+  chi:'<span class="tag medium">吃</span>',
+  pon:'<span class="tag medium">碰</span>',
+  kan:'<span class="tag medium">杠</span>',
+  pass:'<span class="tag unknown">跳过</span>'
+};
+var DELIVERY_TAGS = {
+  hint_only:  '<span class="tag unknown">💡 已生成建议</span>',
+  cancelled:  '<span class="tag unknown">⏹ 已覆盖/过期</span>'
+};
+async function loadDecisions(){
+  var entries, sum;
+  try{ entries = await api('/admin/decisions'); }catch(e){ entries = null; }
+  try{ sum = await api('/admin/decisions/summary'); }catch(e){ sum = null; }
+  if (sum){
+    setOpsChip('dec-sum-session', '', '本次建议计算 '+(sum.session_computed||0));
+    setOpsChip('dec-sum-ack', 'ok', '模式: 💡 实时分析指导');
+    setOpsChip('dec-sum-disk', 'ok', '历史累计 计算 '+(sum.disk_server_count||0));
+  }
+  entries = entries||[];
+  $('dec-badge').textContent = entries.length;
+  $('dec-count').textContent = '共 '+entries.length+' 条';
+  $('dec-empty').style.display = entries.length===0 ? 'block' : 'none';
+  $('dec-tbody').innerHTML = entries.map(function(e){
+    var a = e.action||{};
+    var dTag = DELIVERY_TAGS[e.delivery_status] || '<span class="tag unknown">'+escHtml(e.delivery_status||e.source||'—')+'</span>';
+    var dDetail = e.delivery_detail ? '<div class="muted" style="margin-top:2px;font-size:11px">'+escHtml(e.delivery_detail)+'</div>' : '';
+    var reasonTxt = e.reason || a.reason || '';
+    var commTxt = (e.committee_engines&&e.committee_engines.length) ? (escHtml(e.committee_engines.join('+'))+' · '+(e.committee_score||0).toFixed(2)) : '';
+    var basis = reasonTxt ? escHtml(reasonTxt) : (commTxt || '—');
+    if (reasonTxt && commTxt && reasonTxt.indexOf('委员会') < 0) basis += '<div class="muted" style="font-size:11px">'+commTxt+'</div>';
+    var opInfo = (a.op_type||0)+'/'+(a.op_index||0);
+    return '<tr>'+
+      '<td class="t-time">'+escHtml(e.time)+'</td>'+
+      '<td>'+(e.round?('第'+e.round+'局'+(e.ben?('.'+e.ben):'')):'—')+'</td>'+
+      '<td>'+(ACTION_TAGS[a.action_type]||escHtml(a.action_type))+'</td>'+
+      '<td><b style="color:var(--text)">'+escHtml(a.tile||'—')+'</b>'+(a.moqie?' <span class="muted">(摸切)</span>':'')+'</td>'+
+      '<td>'+basis+'</td>'+
+      '<td>'+dTag+dDetail+'</td>'+
+      '<td class="t-time">'+opInfo+'</td>'+
+      '</tr>';
+  }).join('');
+}
+
+/* ═══ 鸣牌分析（v3.38）═══ */
+async function loadMeldStats(){
+  var d;
+  try{ d = await api('/admin/meldstats'); }catch(e){ d = null; }
+  if (!d || !d.total_decisions){ $('meld-empty').style.display = 'block'; $('meld-cards').innerHTML=''; $('meld-tbody').innerHTML=''; $('meld-window').textContent=''; return; }
+  $('meld-empty').style.display = 'none';
+  $('meld-window').textContent = (d.since||'')+' ~ '+(d.until||'').slice(11);
+  var card = function(t,v,cls){ return '<div class="stat-card"><div class="lb">'+t+'</div><div class="v '+(cls||'')+'">'+v+'</div></div>'; };
+  $('meld-cards').innerHTML =
+    card('鸣牌决策样本', d.meld_offers) +
+    card('执行（吃+碰）', d.meld_executed+' <small style="font-size:12px;color:var(--text2)">吃 '+d.chi+' / 碰 '+d.pon+'</small>', 'pos') +
+    card('接受率', (d.acceptance_rate||0).toFixed(1)+'%', (d.acceptance_rate||0)>=15?'pos':'neg') +
+    card('pass 拒绝', d.pass+' <small style="font-size:12px;color:var(--text2)">无进张 '+d.no_improve+' / 立直防守 '+d.riichi_defense+' / 守卫拦 '+d.cands_rejected+'</small>', 'neg');
+  var rows = (d.pass_reasons||[]).map(function(r){
+    var pct = d.pass ? (r.count*100/d.pass).toFixed(1) : '0';
+    return '<tr><td class="t-time">'+escHtml(r.reason)+'</td><td><b>'+r.count+'</b></td><td>'+pct+'%</td></tr>';
+  }).join('');
+  $('meld-tbody').innerHTML = rows || '<tr><td colspan="3" class="t-time">无 pass 记录</td></tr>';
+}
+
+/* ═══ 引擎委员会 ═══ */
+async function loadEngines(){
+  var d;
+  try{ d = await api('/admin/engines'); }catch(e){ d = null; }
+  if (!d){ $('eng-empty').style.display = 'block'; return; }
+  $('eng-empty').style.display = 'none';
+  $('cfg-engines').checked = !!d.enabled;
+  $('eng-total').textContent = '累计融合决策 '+(d.global.decisions_total||0)+' 次';
+  var lf = d.global.last_fused;
+  $('eng-fused').textContent = lf ? ('最近融合: op_type='+lf.op_type+' tile='+lf.tile+' score='+(lf.score||0).toFixed(3)+' 引擎='+(lf.engines||[]).join('+')) : '尚未产生过融合决策';
+  var engs = d.engines||[];
+  $('eng-tbody').innerHTML = engs.map(function(s){
+    return '<tr>'+
+      '<td><b style="color:var(--text)">'+escHtml(s.Name)+'</b></td>'+
+      '<td>'+s.Weight+'</td>'+
+      '<td>'+(s.Alive?'<span class="tag ok">存活</span>':'<span class="tag unknown">异常</span>')+'</td>'+
+      '<td>'+(s.LastLatencyMs||0)+'ms</td>'+
+      '<td>'+s.DecisionsServed+'</td>'+
+      '<td class="t-time">'+escHtml(s.LastError||'—')+'</td>'+
+      '</tr>';
+  }).join('');
+  loadSelfLearn();
+}
+function renderSelfLearn(d){
+  if (!d) return;
+  if ($('cfg-self-learn')) $('cfg-self-learn').checked = !!d.enabled;
+  if ($('learn-meta-hint')){
+    $('learn-meta-hint').textContent = (d.updated_at ? ('最近更新 '+d.updated_at+' · ') : '') +
+      (d.mjai_configured ? '已配置外部 mjai 引擎' : '内置 16 维战术学习 + 委员会动态倍率（可于 config.json 配置 mjai_bin）');
+  }
+  var card = function(t,v,sub,cls){
+    return '<div class="stat-card"><div class="lb">'+t+'</div><div class="v '+(cls||'')+'">'+v+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
+  };
+  var ema = d.ema_reward || 0;
+  if ($('learn-cards')){
+    $('learn-cards').innerHTML =
+      card('累计训练小局', d.total_episodes||0, '实战 '+(d.live_episodes||0)+' / 日志 '+(d.offline_episodes||0)) +
+      card('平均局效用 (EMA)', (ema>=0?'+':'')+ema.toFixed(3), '目标激励基线', ema>=0?'pos':'neg') +
+      card('学习样本和率', (d.win_rate||0).toFixed(1)+'%', '和了 '+(d.wins||0)+' 局', (d.win_rate||0)>=25?'pos':'') +
+      card('放铳归因率', (d.deal_in_rate||0).toFixed(1)+'%', '点炮 '+(d.deal_ins||0)+' 局', (d.deal_in_rate||0)<=14?'pos':'neg');
+  }
+  if ($('learn-mult-strip')){
+    $('learn-mult-strip').innerHTML = (d.engine_multipliers||[]).map(function(m){
+      var cls = m.multiplier >= 1.03 ? 'ok' : (m.multiplier <= 0.95 ? 'warn' : '');
+      return '<span class="ops-chip '+cls+'">'+escHtml(m.name)+': '+m.base_weight+' × '+m.multiplier.toFixed(2)+' = <b>'+m.effective_weight.toFixed(2)+'</b></span>';
+    }).join('');
+  }
+  if ($('learn-feat-tbody')){
+    $('learn-feat-tbody').innerHTML = (d.features||[]).map(function(f){
+      var dCls = f.delta > 0.002 ? 'color:var(--success)' : (f.delta < -0.002 ? 'color:var(--danger)' : 'color:var(--text3)');
+      var dStr = (f.delta>=0?'+':'') + f.delta.toFixed(4);
+      return '<tr>'+
+        '<td><b style="color:var(--text)">'+escHtml(f.label)+'</b> <span class="muted">('+escHtml(f.key)+')</span></td>'+
+        '<td class="t-time">'+f.prior.toFixed(2)+'</td>'+
+        '<td class="t-time" style="'+dCls+'"><b>'+dStr+'</b></td>'+
+        '<td class="t-time"><b style="color:var(--text)">'+f.effective.toFixed(4)+'</b></td>'+
+        '<td class="t-time">['+f.min_delta.toFixed(2)+', +'+f.max_delta.toFixed(2)+']</td>'+
+        '</tr>';
+    }).join('');
+  }
+}
+async function loadSelfLearn(){
+  try{
+    var d = await api('/admin/learn');
+    renderSelfLearn(d);
+  }catch(e){}
+}
+async function toggleSelfLearn(el){
+  try{
+    var r = await api('/admin/learn',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'toggle', enabled: el.checked })
+    });
+    renderSelfLearn(r.learn);
+    toast(el.checked?'自学习系统已开启':'自学习系统已暂停', el.checked?'success':'info');
+  }catch(e){
+    toast('切换失败：'+e.message,'error');
+    el.checked = !el.checked;
+  }
+}
+async function trainSelfLearnLogs(){
+  try{
+    var r = await api('/admin/learn',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'train_logs' })
+    });
+    renderSelfLearn(r.learn);
+    loadEngines();
+    toast('扫描 '+r.files_scanned+' 份日志，增量学习 '+r.episodes_added+' 小局','success');
+  }catch(e){ toast('增量学习失败：'+e.message,'error'); }
+}
+async function resetSelfLearn(btn){
+  var now = Date.now();
+  if (btn && (!btn.__armUntil || now > btn.__armUntil)){
+    btn.__armUntil = now + 3000;
+    btn.__origText = btn.__origText || btn.textContent;
+    btn.textContent = '⚠️ 确认重置?';
+    setTimeout(function(){
+      if (btn.__armUntil && Date.now() > btn.__armUntil - 50){
+        btn.__armUntil = 0;
+        btn.textContent = btn.__origText;
+      }
+    }, 3100);
+    return;
+  }
+  if (btn && btn.__origText){ btn.__armUntil = 0; btn.textContent = btn.__origText; }
+  try{
+    var r = await api('/admin/learn',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'reset' })
+    });
+    renderSelfLearn(r.learn);
+    loadEngines();
+    toast('已重置为专家先验权重','success');
+  }catch(e){ toast('重置失败：'+e.message,'error'); }
+}
+async function toggleEngines(el){
+  try{
+    await api('/admin/config',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ engines_enabled: el.checked })
+    });
+    if ($('cfg-engines-tab')) $('cfg-engines-tab').checked = el.checked;
+    toast(el.checked?'多引擎委员会已开启':'多引擎委员会已关闭，回退启发式', el.checked?'success':'info');
+    loadEngines();
+  }catch(e){
+    toast('操作失败：'+e.message,'error');
+    el.checked = !el.checked;
+  }
+}
+
+/* ═══ 日志 ═══ */
+async function loadLogs(){
+  try{
+    var kind = $('log-type') ? $('log-type').value : 'game';
+    var d = await api('/admin/logs?type='+encodeURIComponent(kind));
+    state.logLines = d.lines||[];
+    state.logFile = d.file||'';
+    renderLogs();
+  }catch(e){}
+}
+function renderLogs(){
+  var kw = ($('log-filter').value||'').trim().toLowerCase();
+  var lines = state.logLines;
+  if (kw) lines = lines.filter(function(l){ return l.toLowerCase().indexOf(kw)>=0; });
+  var box = $('log-container');
+  box.innerHTML = lines.map(function(l){
+    var isErr = /错误|失败|异常|panic|ERROR/i.test(l);
+    var hl = !kw ? '' : ' hl';
+    return '<p class="'+(isErr?'err':'')+hl+'">'+escHtml(l)+'</p>';
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+  $('log-file').textContent = state.logFile ? ('文件: log/' + state.logFile) : '';
+  $('log-lines').textContent = '共 '+lines.length+' 行';
+}
+
+/* ═══ 运行状态与告警（v3.30） ═══ */
+function setOpsChip(id, cls, text){
+  var el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'ops-chip'+(cls?' '+cls:'');
+}
+function loadGuidanceStatus(){
+  api('/guidance/status').then(function(s){
+    setOpsChip('ops-guidance', 'ok', '💡 指导引擎就绪');
+    setOpsChip('ops-match', s.in_match?'ok':'warn', s.in_match?'对局进行中':'等待对局');
+    setOpsChip('ops-alerts', (s.alerts_last_hour||0)>0?'bad':'ok', '1h 告警 '+(s.alerts_last_hour||0)+' 条');
+    $('ops-lastact').textContent = (s.last_act||'—') + (s.last_game_frame_ago ? ' · 对局帧 '+s.last_game_frame_ago+' 前' : '');
+    if ($('ops-next')) $('ops-next').textContent = s.next ? ('提示：' + s.next) : '';
+    if (state.tab !== 'decisions' && s.delivery_summary && $('dec-badge')){
+      var sc = s.delivery_summary.session_computed || 0;
+      $('dec-badge').textContent = sc > 100 ? '100' : sc;
+    }
+  }).catch(function(){});
+}
+
+var ledgerCache = null;
+function loadLedger(){
+  api('/admin/ledger').then(function(d){
+    ledgerCache = d;
+    var sub = d.subtotal || {};
+    if ($('st-grading-sub')){
+      $('st-grading-sub').textContent = '本次小计 ' + fmtSigned(sub.grading_delta||0);
+    }
+    var rks = sub.ranks || [0,0,0,0];
+    var rkTotal = (rks[0]||0)+(rks[1]||0)+(rks[2]||0)+(rks[3]||0);
+    if ($('st-ranks')){
+      $('st-ranks').textContent = rks[0]+'/'+rks[1]+'/'+rks[2]+'/'+rks[3]+'位';
+    }
+    if ($('st-ranks-sub')){
+      var avgRk = rkTotal>0 ? ((rks[0]+2*rks[1]+3*rks[2]+4*rks[3])/rkTotal).toFixed(2) : '—';
+      $('st-ranks-sub').textContent = '小计均顺 ' + avgRk + (sub.reset_at ? (' ('+sub.reset_at+'起)') : '');
+    }
+    var hud = d.hud || {};
+    if ($('live-hud-title')){
+      if (hud.in_match){
+        $('live-hud-title').textContent = (hud.round_text||'') + ' · 第' + (hud.turn||0) + '巡 · 余' + (hud.left_tiles||0) + '枚 · ' + (hud.shanten_text||'') + ' → ' + (hud.primary_title||'');
+        $('live-hud-sub').textContent = hud.primary_sub || '';
+        if (hud.hand_text){
+          $('live-hud-hand').style.display = 'block';
+          $('live-hud-hand').textContent = '手牌: ' + hud.hand_text + (hud.dora_text ? (' ｜ 宝牌: ' + hud.dora_text) : '');
+        } else {
+          $('live-hud-hand').style.display = 'none';
+        }
+      } else {
+        $('live-hud-title').textContent = hud.primary_title || '等待进入对局';
+        $('live-hud-sub').textContent = hud.primary_sub || '进入对局后将在此镜像当前手牌、向听数与何切理由';
+        $('live-hud-hand').style.display = 'none';
+      }
+    }
+    renderAdminLedger();
+  }).catch(function(){});
+}
+function renderAdminLedger(){
+  if (!ledgerCache) return;
+  var tab = $('adm-ledger-tab') ? $('adm-ledger-tab').value : 'matches';
+  var head = $('adm-ledger-head'), body = $('adm-ledger-tbody'), empty = $('adm-ledger-empty');
+  if (!head || !body) return;
+  if (tab === 'matches'){
+    head.innerHTML = '<tr><th>时间</th><th>房间</th><th>名次</th><th>终局素点</th><th>段位分</th><th>铜币</th></tr>';
+    var ms = ledgerCache.match_ledger || [];
+    empty.style.display = ms.length ? 'none' : 'block';
+    body.innerHTML = ms.map(function(m){
+      return '<tr><td class="t-time">'+escHtml(m.time)+'</td><td>'+escHtml(m.room)+'</td><td><b>'+m.rank+'位</b></td><td>'+m.final_score+'点</td><td>'+fmtSigned(m.grading_delta)+'</td><td>'+fmtSigned(m.gold_delta)+'</td></tr>';
+    }).join('');
+  } else {
+    head.innerHTML = '<tr><th>时间</th><th>局</th><th>结果</th><th>点数变化</th><th>当前点数</th></tr>';
+    var rs = ledgerCache.round_ledger || [];
+    empty.style.display = rs.length ? 'none' : 'block';
+    body.innerHTML = rs.map(function(r){
+      return '<tr><td class="t-time">'+escHtml(r.time)+'</td><td>'+escHtml(r.round)+'</td><td>'+escHtml(r.outcome)+'</td><td><b>'+fmtSigned(r.point_delta)+'</b></td><td>'+r.cur_score+'点</td></tr>';
+    }).join('');
+  }
+}
+async function clearHistory(scope, btn){
+  var now = Date.now();
+  if (btn && (!btn.__armUntil || now > btn.__armUntil)){
+    btn.__armUntil = now + 3000;
+    btn.__origText = btn.__origText || btn.textContent;
+    btn.textContent = '⚠️ 再点确认?';
+    setTimeout(function(){
+      if (btn.__armUntil && Date.now() > btn.__armUntil - 50){
+        btn.__armUntil = 0;
+        btn.textContent = btn.__origText;
+      }
+    }, 3100);
+    return;
+  }
+  if (btn && btn.__origText){
+    btn.__armUntil = 0;
+    btn.textContent = btn.__origText;
+  }
+  try{
+    await api('/admin/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:scope})});
+    toast('已清空记录 ('+scope+')','success');
+    loadStats();
+    loadLedger();
+    loadAlerts();
+    if (state.tab === 'decisions') loadDecisions();
+    if (state.tab === 'meldstats') loadMeldStats();
+  }catch(e){ toast('清空失败：'+e.message,'error'); }
+}
+function loadAlerts(){
+  api('/alerts').then(function(r){
+    var list = (r.alerts||[]).slice(-20).reverse();
+    var box = $('alert-list');
+    if (!list.length){
+      box.innerHTML = '<div class="chart-empty" style="height:56px">暂无告警记录</div>';
+      return;
+    }
+    var hourAgo = Date.now()-3600000;
+    box.innerHTML = list.map(function(a){
+      var d = new Date(a.time);
+      var hh = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      var md = String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      return '<div class="alert-item'+(d.getTime()>hourAgo?' recent':'')+'">'+
+        '<span class="at">'+md+' '+hh+'</span>'+
+        '<span class="ty">'+escHtml(a.type)+'</span>'+
+        '<span class="mg">'+escHtml(a.message)+'</span></div>';
+    }).join('');
+  }).catch(function(){});
+}
+
+/* ═══ 初始化 ═══ */
+(function init(){
+  var h = location.hash.replace('#','');
+  if (TAB_TITLES[h]) setTab(h);
+  loadStats();
+  loadConfig();
+  loadGuidanceStatus();
+  loadLedger();
+  loadAlerts();
+  setInterval(loadStats, 4000);
+  setInterval(loadGuidanceStatus, 5000);
+  setInterval(loadLedger, 2500);
+  setInterval(loadAlerts, 10000);
+  setInterval(function(){ if ($('log-auto').checked && state.tab==='logs') loadLogs(); }, 5000);
+  setInterval(function(){ if (state.tab==='browser') loadBrowserStatus(); }, 3000);
+  setInterval(function(){ if (state.tab==='decisions') loadDecisions(); }, 5000);
+})();
+</script>
+</body>
+</html>

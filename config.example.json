@@ -1,0 +1,42 @@
+{
+  "majsoul_account_ids": [],
+  "engines": {
+    "enabled": true,
+    "weights": {
+      "akagi": 1.8,
+      "greedy": 0.5,
+      "heuristic": 1,
+      "learner": 1.2,
+      "mortal": 2.8,
+      "search": 2
+    },
+    "global_timeout_ms": 1500,
+    "per_engine_timeout_ms": 1100,
+    "epsilon": 0,
+    "tau": 0,
+    "best_lock": 0,
+    "external_engines": [
+      {
+        "name": "mortal",
+        "bin": "engine-bin/mortal-onnx.exe",
+        "args": [
+          "--model",
+          "engine-bin/models/mortal-s42.onnx"
+        ],
+        "weight": 2.8,
+        "four_player_only": true
+      },
+      {
+        "name": "akagi",
+        "bin": "engine-bin/akagi-bot.exe",
+        "weight": 1.8
+      }
+    ]
+  },
+  "notify": {
+    "webhook": ""
+  },
+  "listen_all": false,
+  "admin_token": "",
+  "bot_paused_manually": true
+}

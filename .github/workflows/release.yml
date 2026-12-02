@@ -1,0 +1,120 @@
+name: Build & Release (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0; leave blank for v0.1.<run_number>)'
+        required: false
+        default: ''
+      include_mortal:
+        description: '同时编译 mortal-onnx.exe（需目标机器另备 Python 3.12、onnxruntime.dll 与 mortal-s42.onnx）'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies (akagi-mjai-bot)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/akagi-mjai-bot
+
+      - name: Vet & run Go unit tests
+        shell: pwsh
+        run: |
+          go vet ./...
+          go test -count=1 ./engine/... ./platform/... ./util/...
+          go test -count=1 ./src -skip "TestSixEngineCommitteeReplayRealLog|TestRealGamedataLogsSmokeIfPresent"
+
+      - name: Build Go binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist\QueHunHelper\engine-bin" | Out-Null
+          go build -trimpath -ldflags="-s -w" -o "dist\QueHunHelper\engine-bin\search-wrapper.exe" .\engine\searchengine
+          go build -trimpath -ldflags="-s -w" -o "dist\QueHunHelper\quehun.exe" .\src
+
+      - name: Build Akagi neural engine (4P/3P)
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path tools\akagi-mjai-bot\Cargo.toml
+          Copy-Item "tools\akagi-mjai-bot\target\release\akagi-bot.exe" "dist\QueHunHelper\engine-bin\akagi-bot.exe" -Force
+
+      - name: Setup Python 3.12 (for optional Mortal build)
+        if: ${{ inputs.include_mortal }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build Mortal ONNX engine (optional)
+        if: ${{ inputs.include_mortal }}
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path tools\mortal-onnx-bot\Cargo.toml
+          Copy-Item "tools\mortal-onnx-bot\target\release\mortal-onnx.exe" "dist\QueHunHelper\engine-bin\mortal-onnx.exe" -Force
+          New-Item -ItemType Directory -Force -Path "dist\QueHunHelper\licenses" | Out-Null
+          Copy-Item "third_party\Mortal\LICENSE" "dist\QueHunHelper\licenses\Mortal-LICENSE" -Force
+
+      - name: Package portable archive
+        shell: pwsh
+        run: |
+          $out = "dist\QueHunHelper"
+          New-Item -ItemType Directory -Force -Path "$out\licenses" | Out-Null
+          Copy-Item "启动.bat" "$out\启动.bat" -Force
+          Copy-Item "xkeys.json" "$out\xkeys.json" -Force
+          Copy-Item "使用说明.md" "$out\使用说明.md" -Force
+          Copy-Item "LICENSE" "$out\LICENSE" -Force
+          Copy-Item "config.example.json" "$out\config.example.json" -Force
+          Copy-Item "config.example.json" "$out\config.json" -Force
+          Copy-Item "third_party\Akagi\LICENSE" "$out\licenses\Akagi-LICENSE" -Force
+          Copy-Item "third_party\Akagi\NOTICE" "$out\licenses\Akagi-NOTICE" -Force
+          Compress-Archive -Path "$out\*" -DestinationPath "QueHunHelper-win64.zip" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QueHunHelper-win64
+          path: QueHunHelper-win64.zip
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif ("${{ inputs.tag }}" -ne "") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "v0.1.${{ github.run_number }}"
+          }
+          $exists = $true
+          gh release view "$tag" *> $null
+          if ($LASTEXITCODE -ne 0) { $exists = $false }
+          if ($exists) {
+            gh release upload "$tag" "QueHunHelper-win64.zip" --clobber
+          } else {
+            gh release create "$tag" "QueHunHelper-win64.zip" `
+              --title "QueHunHelper $tag" `
+              --notes "解压后直接双击 启动.bat 即可运行（无需安装 Go / Rust，内置 5 引擎开箱即用）。"
+          }

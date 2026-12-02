@@ -1,0 +1,20 @@
+[package]
+name = "akagi-mjai-bot"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[[bin]]
+name = "akagi-bot"
+path = "src/main.rs"
+
+[dependencies]
+native_bot = { path = "../../third_party/Akagi/native_bot" }
+riichienv-core = "0.4.8"
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
